@@ -205,9 +205,9 @@ export default function Dashboard() {
             </div>
           </div>
           
-          <div className="h-[280px] w-full">
+          <div className="h-[280px] sm:h-[320px] w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={salesData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+              <AreaChart data={salesData} margin={{ top: 10, right: 0, left: -20, bottom: 0 }}>
                 <defs>
                   <linearGradient id="colorSales" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="#ec4899" stopOpacity={0.3} />
@@ -219,13 +219,13 @@ export default function Dashboard() {
                   dataKey="date" 
                   axisLine={false} 
                   tickLine={false} 
-                  tick={{ fontSize: 11, fontWeight: '800', fill: '#9ca3af' }}
+                  tick={{ fontSize: 9, fontWeight: '800', fill: '#9ca3af' }}
                   dy={10}
                 />
                 <YAxis 
                   axisLine={false} 
                   tickLine={false} 
-                  tick={{ fontSize: 11, fontWeight: '800', fill: '#9ca3af' }}
+                  tick={{ fontSize: 9, fontWeight: '800', fill: '#9ca3af' }}
                   tickFormatter={(val) => `R$${val}`}
                 />
                 <Tooltip 

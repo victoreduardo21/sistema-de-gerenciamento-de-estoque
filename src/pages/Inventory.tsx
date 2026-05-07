@@ -99,9 +99,10 @@ export default function Inventory() {
         </div>
       </div>
 
-      {/* Product Table */}
+      {/* Product List */}
       <div className="bg-white rounded-3xl border border-gray-100 shadow-xl overflow-hidden">
-        <div className="overflow-x-auto">
+        {/* Desktop Table View */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-gray-50/50 border-b border-gray-100">
@@ -166,16 +167,73 @@ export default function Inventory() {
                   </td>
                 </tr>
               ))}
-              {filteredProducts.length === 0 && (
-                <tr>
-                  <td colSpan={6} className="px-6 py-12 text-center text-gray-400 italic">
-                    Nenhum produto encontrado.
-                  </td>
-                </tr>
-              )}
             </tbody>
           </table>
         </div>
+
+        {/* Mobile Card View */}
+        <div className="md:hidden divide-y divide-gray-50">
+          {filteredProducts.map((p) => (
+            <div key={p.id} className="p-4 space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 bg-pink-100 rounded-xl flex items-center justify-center text-pink-600 font-bold shrink-0">
+                    {p.name[0].toUpperCase()}
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-gray-900 leading-tight">{p.name}</h4>
+                    <span className="text-[10px] bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full font-bold uppercase tracking-wider">
+                      {p.category}
+                    </span>
+                  </div>
+                </div>
+                <div className="flex gap-1">
+                  <button 
+                    onClick={() => startEdit(p)}
+                    className="p-2 text-blue-500 bg-blue-50 rounded-lg"
+                  >
+                    <Pencil size={18} />
+                  </button>
+                  <button 
+                    onClick={() => handleDelete(p.id)}
+                    className="p-2 text-red-500 bg-red-50 rounded-lg"
+                  >
+                    <Trash2 size={18} />
+                  </button>
+                </div>
+              </div>
+              
+              <div className="grid grid-cols-3 gap-4 pt-4 border-t border-gray-50">
+                <div className="flex flex-col">
+                  <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">Preço</span>
+                  <span className="text-sm font-black text-pink-600">R$ {p.price.toFixed(2)}</span>
+                </div>
+                <div className="flex flex-col border-l border-gray-100 pl-4">
+                  <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">Custo</span>
+                  <span className="text-sm font-bold text-gray-500">R$ {p.costPrice.toFixed(2)}</span>
+                </div>
+                <div className="flex flex-col border-l border-gray-100 pl-4">
+                  <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">Stock</span>
+                  <div className="flex items-center gap-1">
+                    <span className={cn(
+                      "text-sm font-black",
+                      p.stock <= p.minStock ? "text-red-500" : "text-green-600"
+                    )}>
+                      {p.stock}
+                    </span>
+                    {p.stock <= p.minStock && <AlertTriangle size={12} className="text-amber-500" />}
+                  </div>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {filteredProducts.length === 0 && (
+          <div className="px-6 py-12 text-center text-gray-400 italic">
+            Nenhum produto encontrado.
+          </div>
+        )}
       </div>
 
       {/* Modal Tool */}
