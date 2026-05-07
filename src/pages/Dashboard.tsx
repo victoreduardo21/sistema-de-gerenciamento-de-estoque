@@ -28,30 +28,29 @@ import { Link } from 'react-router-dom';
 
 export default function Dashboard() {
   const { sales, products, machines, loading } = useData();
+  const [chartPeriod, setChartPeriod] = React.useState<'7d' | '30d' | '12m'>('7d');
+  const [selectedDate, setSelectedDate] = React.useState(new Date().toLocaleDateString('en-CA'));
 
   const stats = useMemo(() => {
     if (loading) return null;
     
-    const now = new Date();
-    const todayStr = now.toLocaleDateString('en-CA'); // YYYY-MM-DD local
-    const currentMonth = now.getMonth();
-    const currentYear = now.getFullYear();
+    const filterDate = new Date(selectedDate + 'T12:00:00');
+    const filterMonth = filterDate.getMonth();
+    const filterYear = filterDate.getFullYear();
 
-    const todaySales = sales.filter(s => {
+    const selectedDaySales = sales.filter(s => {
       const sDate = new Date(s.date);
-      return sDate.toLocaleDateString('en-CA') === todayStr;
+      return sDate.toLocaleDateString('en-CA') === selectedDate;
     });
 
     const monthSales = sales.filter(s => {
       const sDate = new Date(s.date);
-      return sDate.getMonth() === currentMonth && sDate.getFullYear() === currentYear;
+      return sDate.getMonth() === filterMonth && sDate.getFullYear() === filterYear;
     });
     
-    // Faturamento Líquido (Já descontado taxas de maquininha)
-    const todayNetSales = todaySales.reduce((acc, s) => acc + s.netTotal, 0);
+    const dayNetSales = selectedDaySales.reduce((acc, s) => acc + s.netTotal, 0);
     const monthNetSales = monthSales.reduce((acc, s) => acc + s.netTotal, 0);
     
-    // Lucro Estimado: Faturamento Líquido - Preço de Custo dos Itens Vendidos
     const calculateProfit = (salesList: typeof sales) => {
       return salesList.reduce((acc, s) => {
         const costs = s.items.reduce((itemAcc, item) => {
@@ -62,39 +61,65 @@ export default function Dashboard() {
       }, 0);
     };
 
-    const todayProfit = calculateProfit(todaySales);
+    const dayProfit = calculateProfit(selectedDaySales);
     const monthProfit = calculateProfit(monthSales);
 
     const lowStockCount = products.filter(p => p.stock <= p.minStock).length;
     const totalInventoryValue = products.reduce((acc, p) => acc + (p.stock * p.costPrice), 0);
     
     return {
-      todayNetSales,
+      dayNetSales,
       monthNetSales,
-      todayProfit,
+      dayProfit,
       monthProfit,
-      todaySalesCount: todaySales.length,
+      daySalesCount: selectedDaySales.length,
       lowStockCount,
       totalInventoryValue
     };
-  }, [sales, products, loading]);
+  }, [sales, products, loading, selectedDate]);
 
   const salesData = useMemo(() => {
     if (loading) return [];
-    const last7Days = Array.from({ length: 7 }, (_, i) => {
-      const d = new Date();
-      d.setDate(d.getDate() - (6 - i));
+    
+    if (chartPeriod === '12m') {
+      const months = Array.from({ length: 12 }, (_, i) => {
+        const d = new Date(selectedDate + 'T12:00:00');
+        d.setMonth(d.getMonth() - (11 - i));
+        return {
+          month: d.getMonth(),
+          year: d.getFullYear(),
+          label: d.toLocaleDateString('pt-BR', { month: 'short' }).toUpperCase()
+        };
+      });
+
+      return months.map(m => {
+        const monthSales = sales.filter(s => {
+          const sDate = new Date(s.date);
+          return sDate.getMonth() === m.month && sDate.getFullYear() === m.year;
+        });
+        return {
+          date: m.label,
+          vendas: monthSales.reduce((acc, s) => acc + s.netTotal, 0)
+        };
+      });
+    }
+
+    const daysToGenerate = chartPeriod === '7d' ? 7 : 30;
+    
+    const labels = Array.from({ length: daysToGenerate }, (_, i) => {
+      const d = new Date(selectedDate + 'T12:00:00');
+      d.setDate(d.getDate() - (daysToGenerate - 1 - i));
       return d.toLocaleDateString('en-CA');
     });
 
-    return last7Days.map(dateStr => {
+    return labels.map(dateStr => {
       const daySales = sales.filter(s => new Date(s.date).toLocaleDateString('en-CA') === dateStr);
       return {
         date: dateStr.split('-').slice(1).reverse().join('/'), // DD/MM
         vendas: daySales.reduce((acc, s) => acc + s.netTotal, 0)
       };
     });
-  }, [sales, loading]);
+  }, [sales, loading, chartPeriod, selectedDate]);
 
   if (loading || !stats) {
     return (
@@ -109,14 +134,44 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-8 animate-in fade-in duration-700">
-      <header className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
+      <header className="flex flex-col xl:flex-row justify-between items-start xl:items-end gap-6">
         <div>
           <h1 className="text-4xl font-black text-gray-900 tracking-tight">Oii, Gih! 👋</h1>
           <p className="text-gray-500 mt-1 font-medium italic">Confira como estão as doçuras e os lucros de hoje.</p>
         </div>
-        <div className="bg-white px-5 py-3 rounded-2xl border border-pink-100 shadow-sm shadow-pink-50 flex items-center gap-3 text-sm font-bold text-gray-600">
-          <Calendar size={20} className="text-pink-500" />
-          {new Date().toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' })}
+        
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 w-full xl:w-auto">
+          {/* Period Selector in Header */}
+          <div className="bg-white p-1 rounded-2xl border border-pink-100 shadow-sm flex shrink-0">
+            {[
+              { id: '7d', label: '7 DIAS' },
+              { id: '30d', label: '30 DIAS' },
+              { id: '12m', label: '12 MESES' }
+            ].map((p) => (
+              <button
+                key={p.id}
+                onClick={() => setChartPeriod(p.id as any)}
+                className={cn(
+                  "flex-1 px-4 sm:px-6 py-2.5 rounded-xl text-[10px] font-black tracking-widest transition-all",
+                  chartPeriod === p.id 
+                    ? "bg-pink-500 text-white shadow-lg shadow-pink-100" 
+                    : "text-gray-400 hover:text-gray-600"
+                )}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="bg-white px-5 py-3 rounded-2xl border border-pink-100 shadow-sm shadow-pink-50 flex items-center justify-center gap-3 text-sm font-bold text-gray-600 whitespace-nowrap relative group">
+            <Calendar size={20} className="text-pink-500" />
+            <input 
+              type="date"
+              value={selectedDate}
+              onChange={(e) => setSelectedDate(e.target.value)}
+              className="bg-transparent outline-none cursor-pointer focus:text-pink-600 transition-colors"
+            />
+          </div>
         </div>
       </header>
 
@@ -129,13 +184,13 @@ export default function Dashboard() {
             <div className="w-12 h-12 bg-green-100 rounded-2xl flex items-center justify-center text-green-600 mb-4">
               <TrendingUp size={24} />
             </div>
-            <p className="text-[10px] font-black text-gray-400 uppercase tracking-[2px]">Vendas Hoje (Líquido)</p>
-            <h3 className="text-3xl font-black text-gray-900 mt-1">R$ {stats.todayNetSales.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</h3>
+            <p className="text-[10px] font-black text-gray-400 uppercase tracking-[2px]">Vendas no Dia (Líquido)</p>
+            <h3 className="text-3xl font-black text-gray-900 mt-1">R$ {stats.dayNetSales.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</h3>
             <div className="mt-2 flex items-center gap-2">
                <span className="px-2 py-0.5 bg-green-50 text-green-600 text-[10px] font-black rounded-full ring-1 ring-green-100">
-                 {stats.todaySalesCount} PEDIDOS
+                 {stats.daySalesCount} PEDIDOS
                </span>
-               <span className="text-[10px] font-bold text-gray-400 italic">Lucro: R$ {stats.todayProfit.toFixed(2)}</span>
+               <span className="text-[10px] font-bold text-gray-400 italic">Lucro: R$ {stats.dayProfit.toFixed(2)}</span>
             </div>
           </div>
         </div>
@@ -147,11 +202,11 @@ export default function Dashboard() {
             <div className="w-12 h-12 bg-blue-100 rounded-2xl flex items-center justify-center text-blue-600 mb-4">
               <TrendingUp size={24} />
             </div>
-            <p className="text-[10px] font-black text-gray-400 uppercase tracking-[2px]">Faturamento Mês</p>
+            <p className="text-[10px] font-black text-gray-400 uppercase tracking-[2px]">Faturamento Período</p>
             <h3 className="text-3xl font-black text-gray-900 mt-1">R$ {stats.monthNetSales.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</h3>
             <div className="mt-2 flex items-center gap-2 text-blue-600 font-black text-[10px]">
               <ArrowUpRight size={14} />
-              <span>LUCRO LÍQUIDO: R$ {stats.monthProfit.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+              <span>LUCRO NO MÊS: R$ {stats.monthProfit.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
             </div>
           </div>
         </div>
@@ -197,11 +252,15 @@ export default function Dashboard() {
           <div className="flex flex-col md:flex-row md:items-center justify-between mb-10 gap-4">
             <div>
               <h3 className="text-2xl font-black text-gray-900 tracking-tight">Fluxo de Caixa</h3>
-              <p className="text-sm text-gray-400 font-medium italic">Vendas líquidas dos últimos 7 dias</p>
+              <p className="text-sm text-gray-400 font-medium italic">
+                {chartPeriod === '7d' ? 'Vendas líquidas dos últimos 7 dias' : 
+                 chartPeriod === '30d' ? 'Vendas líquidas dos últimos 30 dias' : 
+                 'Faturamento mensal do último ano'}
+              </p>
             </div>
             <div className="flex items-center gap-3 bg-pink-50 px-4 py-2 rounded-xl text-[10px] font-black text-pink-600 ring-1 ring-pink-100">
               <TrendingUp size={16} />
-              TENDÊNCIA DE VENDAS
+              {chartPeriod === '12m' ? 'HISTÓRICO ANUAL' : 'TENDÊNCIA DE VENDAS'}
             </div>
           </div>
           
@@ -295,7 +354,7 @@ export default function Dashboard() {
             {sales.length === 0 && (
               <div className="h-full flex flex-col items-center justify-center text-gray-300 italic text-center py-20">
                 <Package size={48} className="mb-4 opacity-20" />
-                <p className="font-bold">Nenhuma venda hoje.<br/>Bora adoçar o mundo!</p>
+                <p className="font-bold">Nenhuma venda nesta data.<br/>Bora adoçar o mundo!</p>
               </div>
             )}
           </div>
