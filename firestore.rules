@@ -1,0 +1,75 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Global Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helper functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Products ---
+    match /products/{productId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(productId) && isValidProduct(incoming());
+      allow update: if isSignedIn() && isValidProduct(incoming()) && (
+        // Only stock and price are typically updated during operations
+        incoming().diff(existing()).affectedKeys().hasOnly(['stock', 'price', 'name', 'category', 'costPrice', 'minStock'])
+      );
+      allow delete: if isSignedIn();
+    }
+
+    function isValidProduct(data) {
+      return data.id is string && 
+             data.name is string && data.name.size() > 0 && data.name.size() <= 100 &&
+             data.price is number && data.price >= 0 &&
+             data.stock is number && data.stock >= 0;
+    }
+
+    // --- Machines ---
+    match /machines/{machineId} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn() && isValidId(machineId) && isValidMachine(incoming());
+      allow delete: if isSignedIn();
+    }
+
+    function isValidMachine(data) {
+      return data.name is string && data.name.size() > 0 &&
+             data.debitFee is number && data.debitFee >= 0 &&
+             data.creditFee is number && data.creditFee >= 0;
+    }
+
+    // --- Sales ---
+    match /sales/{saleId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(saleId) && isValidSale(incoming());
+      // Sales are typically immutable
+      allow update, delete: if false;
+    }
+
+    function isValidSale(data) {
+      return data.id is string &&
+             data.date is string &&
+             data.total is number && data.total >= 0 &&
+             data.netTotal is number && data.netTotal >= 0 &&
+             data.items is list && data.items.size() > 0 &&
+             data.paymentMethod in ['cash', 'debit', 'credit'];
+    }
+  }
+}

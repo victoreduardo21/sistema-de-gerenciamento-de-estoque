@@ -1,0 +1,190 @@
+import { useState, useEffect } from 'react';
+import { Product, MachineConfig, Sale } from '../types';
+import { 
+  collection, 
+  onSnapshot, 
+  addDoc, 
+  setDoc, 
+  doc, 
+  updateDoc, 
+  deleteDoc, 
+  query, 
+  orderBy,
+  getDocFromServer,
+  writeBatch
+} from 'firebase/firestore';
+import { db, auth } from '../lib/firebase';
+
+const COLLECTION_PRODUCTS = 'products';
+const COLLECTION_MACHINES = 'machines';
+const COLLECTION_SALES = 'sales';
+
+enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write',
+}
+
+interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+  authInfo: {
+    userId?: string | null;
+    email?: string | null;
+    emailVerified?: boolean | null;
+  }
+}
+
+function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null) {
+  const errInfo: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: auth.currentUser?.uid,
+      email: auth.currentUser?.email,
+      emailVerified: auth.currentUser?.emailVerified,
+    },
+    operationType,
+    path
+  };
+  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  throw new Error(JSON.stringify(errInfo));
+}
+
+function sanitizeData(data: any) {
+  const sanitized = { ...data };
+  Object.keys(sanitized).forEach(key => {
+    if (sanitized[key] === undefined) {
+      delete sanitized[key];
+    }
+  });
+  return sanitized;
+}
+
+export function useData() {
+  const [products, setProducts] = useState<Product[]>([]);
+  const [machines, setMachines] = useState<MachineConfig[]>([]);
+  const [sales, setSales] = useState<Sale[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  // Test connection
+  useEffect(() => {
+    async function testConnection() {
+      try {
+        await getDocFromServer(doc(db, 'test', 'connection'));
+      } catch (error) {
+        if(error instanceof Error && error.message.includes('the client is offline')) {
+          console.error("Please check your Firebase configuration.");
+        }
+      }
+    }
+    testConnection();
+  }, []);
+
+  useEffect(() => {
+    const unsubProducts = onSnapshot(collection(db, COLLECTION_PRODUCTS), 
+      (snapshot) => {
+        const data = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id } as Product));
+        setProducts(data);
+        setLoading(false);
+      },
+      (error) => handleFirestoreError(error, OperationType.LIST, COLLECTION_PRODUCTS)
+    );
+
+    const unsubMachines = onSnapshot(collection(db, COLLECTION_MACHINES), 
+      (snapshot) => {
+        const data = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id } as MachineConfig));
+        setMachines(data);
+      },
+      (error) => handleFirestoreError(error, OperationType.LIST, COLLECTION_MACHINES)
+    );
+
+    const unsubSales = onSnapshot(query(collection(db, COLLECTION_SALES), orderBy('date', 'desc')), 
+      (snapshot) => {
+        const data = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id } as Sale));
+        setSales(data);
+      },
+      (error) => handleFirestoreError(error, OperationType.LIST, COLLECTION_SALES)
+    );
+
+    return () => {
+      unsubProducts();
+      unsubMachines();
+      unsubSales();
+    };
+  }, []);
+
+  const addSale = async (sale: Sale) => {
+    const batch = writeBatch(db);
+    
+    try {
+      // 1. Add Sale
+      const saleRef = doc(collection(db, COLLECTION_SALES), sale.id);
+      batch.set(saleRef, sanitizeData(sale));
+
+      // 2. Update stock for each item
+      for (const item of sale.items) {
+        const product = products.find(p => p.id === item.productId);
+        if (product) {
+          const productRef = doc(db, COLLECTION_PRODUCTS, product.id);
+          batch.update(productRef, { stock: product.stock - item.quantity });
+        }
+      }
+
+      await batch.commit();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, 'sales/batch');
+    }
+  };
+
+  const updateProduct = async (product: Product) => {
+    try {
+      await setDoc(doc(db, COLLECTION_PRODUCTS, product.id), sanitizeData(product));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `${COLLECTION_PRODUCTS}/${product.id}`);
+    }
+  };
+
+  const deleteProduct = async (id: string) => {
+    try {
+      await deleteDoc(doc(db, COLLECTION_PRODUCTS, id));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `${COLLECTION_PRODUCTS}/${id}`);
+    }
+  };
+
+  const updateMachines = async (newMachines: MachineConfig[]) => {
+    // This is a bit inefficient but works for a small list
+    // In a real app we'd add/edit/delete individually
+    try {
+      for (const m of newMachines) {
+        await setDoc(doc(db, COLLECTION_MACHINES, m.id), sanitizeData(m));
+      }
+    } catch (error) {
+       handleFirestoreError(error, OperationType.WRITE, COLLECTION_MACHINES);
+    }
+  };
+
+  const deleteMachine = async (id: string) => {
+    try {
+      await deleteDoc(doc(db, COLLECTION_MACHINES, id));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `${COLLECTION_MACHINES}/${id}`);
+    }
+  };
+
+  return {
+    products, 
+    updateProduct,
+    deleteProduct,
+    machines, 
+    updateMachines,
+    deleteMachine,
+    sales, 
+    addSale,
+    loading
+  };
+}

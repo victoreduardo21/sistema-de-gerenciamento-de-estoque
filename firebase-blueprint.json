@@ -1,0 +1,73 @@
+{
+  "entities": {
+    "Product": {
+      "title": "Product",
+      "description": "A candy or bakery product in the inventory.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "category": { "type": "string" },
+        "price": { "type": "number" },
+        "costPrice": { "type": "number" },
+        "stock": { "type": "number" },
+        "minStock": { "type": "number" },
+        "image": { "type": "string" }
+      },
+      "required": ["id", "name", "price", "stock"]
+    },
+    "MachineConfig": {
+      "title": "Machine Configuration",
+      "description": "Fees and settings for a payment machine.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "debitFee": { "type": "number" },
+        "creditFee": { "type": "number" },
+        "creditInstallmentFee": { "type": "number" }
+      },
+      "required": ["id", "name", "debitFee", "creditFee"]
+    },
+    "Sale": {
+      "title": "Sale Record",
+      "description": "A completed transaction record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "date": { "type": "string", "format": "date-time" },
+        "items": { 
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "productId": { "type": "string" },
+              "name": { "type": "string" },
+              "quantity": { "type": "number" },
+              "price": { "type": "number" }
+            }
+          }
+        },
+        "total": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["cash", "debit", "credit"] },
+        "machineId": { "type": "string" },
+        "netTotal": { "type": "number" }
+      },
+      "required": ["id", "date", "items", "total", "paymentMethod", "netTotal"]
+    }
+  },
+  "firestore": {
+    "products": {
+      "schema": "Product",
+      "description": "Global inventory of sweets."
+    },
+    "machines": {
+      "schema": "MachineConfig",
+      "description": "Available card machines and their fees."
+    },
+    "sales": {
+      "schema": "Sale",
+      "description": "History of all sales."
+    }
+  }
+}
