@@ -86,51 +86,64 @@ export function useData() {
   }, []);
 
   useEffect(() => {
-    let productsLoaded = false;
-    let machinesLoaded = false;
-    let salesLoaded = false;
-
-    const checkLoading = () => {
-      if (productsLoaded && machinesLoaded && salesLoaded) {
+    const unsubscribeAuth = auth.onAuthStateChanged((user) => {
+      if (!user) {
+        setProducts([]);
+        setMachines([]);
+        setSales([]);
         setLoading(false);
+        return;
       }
-    };
 
-    const unsubProducts = onSnapshot(collection(db, COLLECTION_PRODUCTS), 
-      (snapshot) => {
-        const data = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id } as Product));
-        setProducts(data);
-        productsLoaded = true;
-        checkLoading();
-      },
-      (error) => handleFirestoreError(error, OperationType.LIST, COLLECTION_PRODUCTS)
-    );
+      setLoading(true);
+      let productsLoaded = false;
+      let machinesLoaded = false;
+      let salesLoaded = false;
 
-    const unsubMachines = onSnapshot(collection(db, COLLECTION_MACHINES), 
-      (snapshot) => {
-        const data = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id } as MachineConfig));
-        setMachines(data);
-        machinesLoaded = true;
-        checkLoading();
-      },
-      (error) => handleFirestoreError(error, OperationType.LIST, COLLECTION_MACHINES)
-    );
+      const checkLoading = () => {
+        if (productsLoaded && machinesLoaded && salesLoaded) {
+          setLoading(false);
+        }
+      };
 
-    const unsubSales = onSnapshot(query(collection(db, COLLECTION_SALES), orderBy('date', 'desc')), 
-      (snapshot) => {
-        const data = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id } as Sale));
-        setSales(data);
-        salesLoaded = true;
-        checkLoading();
-      },
-      (error) => handleFirestoreError(error, OperationType.LIST, COLLECTION_SALES)
-    );
+      const unsubProducts = onSnapshot(collection(db, COLLECTION_PRODUCTS), 
+        (snapshot) => {
+          const data = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id } as Product));
+          setProducts(data);
+          productsLoaded = true;
+          checkLoading();
+        },
+        (error) => console.warn('Products sync error:', error)
+      );
 
-    return () => {
-      unsubProducts();
-      unsubMachines();
-      unsubSales();
-    };
+      const unsubMachines = onSnapshot(collection(db, COLLECTION_MACHINES), 
+        (snapshot) => {
+          const data = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id } as MachineConfig));
+          setMachines(data);
+          machinesLoaded = true;
+          checkLoading();
+        },
+        (error) => console.warn('Machines sync error:', error)
+      );
+
+      const unsubSales = onSnapshot(query(collection(db, COLLECTION_SALES), orderBy('date', 'desc')), 
+        (snapshot) => {
+          const data = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id } as Sale));
+          setSales(data);
+          salesLoaded = true;
+          checkLoading();
+        },
+        (error) => console.warn('Sales sync error:', error)
+      );
+
+      return () => {
+        unsubProducts();
+        unsubMachines();
+        unsubSales();
+      };
+    });
+
+    return () => unsubscribeAuth();
   }, []);
 
   const addSale = async (sale: Sale) => {
@@ -150,6 +163,7 @@ export function useData() {
       }
 
       await batch.commit();
+      localStorage.removeItem('gihcake_cart');
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, 'sales/batch');
     }

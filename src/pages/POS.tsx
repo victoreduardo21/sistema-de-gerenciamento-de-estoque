@@ -18,22 +18,34 @@ import { motion, AnimatePresence } from 'motion/react';
 export default function POS() {
   const { products, machines, addSale, loading } = useData();
   const [searchTerm, setSearchTerm] = useState('');
-  const [cart, setCart] = useState<SaleItem[]>([]);
+  const [cart, setCart] = useState<SaleItem[]>(() => {
+    const saved = localStorage.getItem('gihcake_cart');
+    return saved ? JSON.parse(saved) : [];
+  });
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
-  const [selectedMachineId, setSelectedMachineId] = useState<string>(machines[0]?.id || '');
+  const [selectedMachineId, setSelectedMachineId] = useState<string>('');
   const [activeTab, setActiveTab] = useState<'products' | 'cart'>('products');
   const [showSuccess, setShowSuccess] = useState(false);
 
+  useEffect(() => {
+    localStorage.setItem('gihcake_cart', JSON.stringify(cart));
+  }, [cart]);
+
   const total = useMemo(() => {
+    if (!cart || cart.length === 0) return 0;
     return cart.reduce((acc, item) => {
       const product = products.find(p => p.id === item.productId);
-      const currentPrice = product?.price || item.price;
+      const currentPrice = product?.price ?? item.price ?? 0;
       return acc + (currentPrice * item.quantity);
     }, 0);
   }, [cart, products]);
 
-  const selectedMachine = machines.find(m => m.id === selectedMachineId);
+  const selectedMachine = useMemo(() => 
+    machines.find(m => m.id === selectedMachineId), 
+  [machines, selectedMachineId]);
+
   const netTotal = useMemo(() => {
+    if (!total) return 0;
     if (paymentMethod === 'cash') return total;
     if (!selectedMachine) return total;
     const fee = paymentMethod === 'credit' ? selectedMachine.creditFee : selectedMachine.debitFee;
@@ -45,6 +57,8 @@ export default function POS() {
       setSelectedMachineId(machines[0].id);
     }
   }, [machines, selectedMachineId]);
+
+  const cartItemCount = useMemo(() => cart.reduce((acc, item) => acc + item.quantity, 0), [cart]);
 
   if (loading) {
      return <div className="flex items-center justify-center h-64 text-pink-500 font-bold">Iniciando sistema de vendas...</div>;
@@ -64,7 +78,12 @@ export default function POS() {
             : item
         );
       }
-      return [...prev, { productId: product.id, name: product.name, price: product.price, quantity: 1 }];
+      return [...prev, { 
+        productId: product.id, 
+        name: product.name, 
+        price: Number(product.price) || 0, 
+        quantity: 1 
+      }];
     });
   };
 
@@ -131,12 +150,12 @@ export default function POS() {
         >
           <ShoppingCart size={20} />
           Carrinho
-          {cart.length > 0 && (
+          {cartItemCount > 0 && (
             <span className={cn(
               "absolute top-2 right-2 w-5 h-5 rounded-full text-[10px] flex items-center justify-center font-black",
               activeTab === 'cart' ? "bg-white text-pink-500" : "bg-pink-500 text-white"
             )}>
-              {cart.length}
+              {cartItemCount}
             </span>
           )}
         </button>
@@ -202,7 +221,7 @@ export default function POS() {
             <h2 className="text-xl font-bold">Carrinho</h2>
           </div>
           <span className="bg-white text-pink-600 px-3 py-1 rounded-full text-xs font-bold shadow-sm">
-            {cart.length} itens
+            {cartItemCount} {cartItemCount === 1 ? 'item' : 'itens'}
           </span>
         </div>
 
