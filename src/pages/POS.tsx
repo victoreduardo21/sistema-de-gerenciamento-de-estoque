@@ -98,7 +98,7 @@ export default function POS() {
   };
 
   return (
-    <div className="flex flex-col lg:flex-row h-[calc(100vh-180px)] lg:h-[calc(100vh-140px)] gap-8 animate-in fade-in duration-500 overflow-hidden">
+    <div className="flex flex-col lg:flex-row h-[calc(100vh-180px)] lg:h-full gap-8 animate-in fade-in duration-500 overflow-hidden">
       {/* Mobile Tabs */}
       <div className="lg:hidden flex bg-white p-1 rounded-2xl border border-gray-100 shadow-sm mb-4 shrink-0">
         <button
