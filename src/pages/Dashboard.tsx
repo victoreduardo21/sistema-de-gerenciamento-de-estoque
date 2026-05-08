@@ -163,7 +163,7 @@ export default function Dashboard() {
             ))}
           </div>
 
-          <div className="bg-white px-5 py-3 rounded-2xl border border-pink-100 shadow-sm shadow-pink-50 flex items-center justify-center gap-3 text-sm font-bold text-gray-600 whitespace-nowrap relative group">
+          <div className="bg-white px-5 py-3 rounded-2xl border border-pink-100 shadow-sm shadow-pink-50 flex items-center justify-center gap-3 text-sm font-bold text-gray-600 whitespace-nowrap relative group shrink-0">
             <Calendar size={20} className="text-pink-500" />
             <input 
               type="date"
@@ -171,6 +171,20 @@ export default function Dashboard() {
               onChange={(e) => setSelectedDate(e.target.value)}
               className="bg-transparent outline-none cursor-pointer focus:text-pink-600 transition-colors"
             />
+            {selectedDate !== new Date().toLocaleDateString('en-CA') && (
+              <button 
+                onClick={() => setSelectedDate(new Date().toLocaleDateString('en-CA'))}
+                className="ml-2 px-2 py-0.5 bg-pink-100 text-pink-600 rounded-md text-[10px] font-black hover:bg-pink-500 hover:text-white transition-all uppercase tracking-wider"
+              >
+                Hoje
+              </button>
+            )}
+            {selectedDate === new Date().toLocaleDateString('en-CA') && (
+              <div className="flex items-center gap-1.5 ml-2">
+                <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse shadow-sm shadow-green-200" />
+                <span className="text-[10px] text-green-600 font-black uppercase tracking-widest">Live</span>
+              </div>
+            )}
           </div>
         </div>
       </header>

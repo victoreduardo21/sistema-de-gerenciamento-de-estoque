@@ -11,7 +11,8 @@ import {
   query, 
   orderBy,
   getDocFromServer,
-  writeBatch
+  writeBatch,
+  increment
 } from 'firebase/firestore';
 import { db, auth } from '../lib/firebase';
 
@@ -85,11 +86,22 @@ export function useData() {
   }, []);
 
   useEffect(() => {
+    let productsLoaded = false;
+    let machinesLoaded = false;
+    let salesLoaded = false;
+
+    const checkLoading = () => {
+      if (productsLoaded && machinesLoaded && salesLoaded) {
+        setLoading(false);
+      }
+    };
+
     const unsubProducts = onSnapshot(collection(db, COLLECTION_PRODUCTS), 
       (snapshot) => {
         const data = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id } as Product));
         setProducts(data);
-        setLoading(false);
+        productsLoaded = true;
+        checkLoading();
       },
       (error) => handleFirestoreError(error, OperationType.LIST, COLLECTION_PRODUCTS)
     );
@@ -98,6 +110,8 @@ export function useData() {
       (snapshot) => {
         const data = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id } as MachineConfig));
         setMachines(data);
+        machinesLoaded = true;
+        checkLoading();
       },
       (error) => handleFirestoreError(error, OperationType.LIST, COLLECTION_MACHINES)
     );
@@ -106,6 +120,8 @@ export function useData() {
       (snapshot) => {
         const data = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id } as Sale));
         setSales(data);
+        salesLoaded = true;
+        checkLoading();
       },
       (error) => handleFirestoreError(error, OperationType.LIST, COLLECTION_SALES)
     );
@@ -125,13 +141,12 @@ export function useData() {
       const saleRef = doc(collection(db, COLLECTION_SALES), sale.id);
       batch.set(saleRef, sanitizeData(sale));
 
-      // 2. Update stock for each item
+      // 2. Update stock for each item atomically
       for (const item of sale.items) {
-        const product = products.find(p => p.id === item.productId);
-        if (product) {
-          const productRef = doc(db, COLLECTION_PRODUCTS, product.id);
-          batch.update(productRef, { stock: product.stock - item.quantity });
-        }
+        const productRef = doc(db, COLLECTION_PRODUCTS, item.productId);
+        batch.update(productRef, { 
+          stock: increment(-item.quantity) 
+        });
       }
 
       await batch.commit();

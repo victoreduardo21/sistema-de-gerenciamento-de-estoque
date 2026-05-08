@@ -24,7 +24,13 @@ export default function POS() {
   const [activeTab, setActiveTab] = useState<'products' | 'cart'>('products');
   const [showSuccess, setShowSuccess] = useState(false);
 
-  const total = useMemo(() => cart.reduce((acc, item) => acc + (item.price * item.quantity), 0), [cart]);
+  const total = useMemo(() => {
+    return cart.reduce((acc, item) => {
+      const product = products.find(p => p.id === item.productId);
+      const currentPrice = product?.price || item.price;
+      return acc + (currentPrice * item.quantity);
+    }, 0);
+  }, [cart, products]);
 
   const selectedMachine = machines.find(m => m.id === selectedMachineId);
   const netTotal = useMemo(() => {
@@ -78,23 +84,28 @@ export default function POS() {
     setCart(prev => prev.filter(item => item.productId !== productId));
   };
 
-  const handleFinalize = () => {
+  const handleFinalize = async () => {
     if (cart.length === 0) return;
     
-    const sale: Sale = {
-      id: Math.random().toString(36).substr(2, 9),
-      date: new Date().toISOString(),
-      items: [...cart],
-      total,
-      paymentMethod,
-      machineId: paymentMethod !== 'cash' ? selectedMachineId : undefined,
-      netTotal
-    };
+    try {
+      const sale: Sale = {
+        id: Math.random().toString(36).substr(2, 9),
+        date: new Date().toISOString(),
+        items: [...cart],
+        total,
+        paymentMethod,
+        machineId: paymentMethod !== 'cash' ? selectedMachineId : undefined,
+        netTotal
+      };
 
-    addSale(sale);
-    setCart([]);
-    setShowSuccess(true);
-    setTimeout(() => setShowSuccess(false), 3000);
+      await addSale(sale);
+      setCart([]);
+      setShowSuccess(true);
+      setTimeout(() => setShowSuccess(false), 3000);
+    } catch (error) {
+      console.error("Erro ao finalizar venda:", error);
+      alert("Houve um erro ao salvar a venda. Por favor, tente novamente.");
+    }
   };
 
   return (
