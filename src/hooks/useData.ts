@@ -156,10 +156,12 @@ export function useData() {
 
       // 2. Update stock for each item atomically
       for (const item of sale.items) {
-        const productRef = doc(db, COLLECTION_PRODUCTS, item.productId);
-        batch.update(productRef, { 
-          stock: increment(-item.quantity) 
-        });
+        if (item.productId && item.productId !== 'manual') {
+          const productRef = doc(db, COLLECTION_PRODUCTS, item.productId);
+          batch.update(productRef, { 
+            stock: increment(-item.quantity) 
+          });
+        }
       }
 
       await batch.commit();

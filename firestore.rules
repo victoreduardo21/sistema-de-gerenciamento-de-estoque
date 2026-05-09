@@ -24,6 +24,11 @@ service cloud.firestore {
       return resource.data;
     }
 
+    // --- Connection Test ---
+    match /test/connection {
+      allow read: if isSignedIn();
+    }
+
     // --- Products ---
     match /products/{productId} {
       allow read: if isSignedIn();
@@ -39,7 +44,7 @@ service cloud.firestore {
       return data.id is string && 
              data.name is string && data.name.size() > 0 && data.name.size() <= 100 &&
              data.price is number && data.price >= 0 &&
-             data.stock is number && data.stock >= 0;
+             data.stock is number;
     }
 
     // --- Machines ---
@@ -66,8 +71,8 @@ service cloud.firestore {
     function isValidSale(data) {
       return data.id is string &&
              data.date is string &&
-             data.total is number && data.total >= 0 &&
-             data.netTotal is number && data.netTotal >= 0 &&
+             data.total is number &&
+             data.netTotal is number &&
              data.items is list && data.items.size() > 0 &&
              data.paymentMethod in ['cash', 'debit', 'credit'];
     }

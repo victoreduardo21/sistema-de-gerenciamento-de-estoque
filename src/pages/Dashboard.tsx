@@ -51,7 +51,8 @@ export default function Dashboard() {
   const stats = useMemo(() => {
     if (loading) return null;
     
-    const filterDate = new Date(selectedDate + 'T12:00:00');
+    const [y, m, d] = selectedDate.split('-').map(Number);
+    const filterDate = new Date(y, m - 1, d, 12, 0, 0);
     const filterMonth = filterDate.getMonth();
     const filterYear = filterDate.getFullYear();
 
@@ -100,7 +101,8 @@ export default function Dashboard() {
     
     if (chartPeriod === '12m') {
       const months = Array.from({ length: 12 }, (_, i) => {
-        const d = new Date(selectedDate + 'T12:00:00');
+        const [y, m_idx, d_val] = selectedDate.split('-').map(Number);
+        const d = new Date(y, m_idx - 1, d_val, 12, 0, 0);
         d.setMonth(d.getMonth() - (11 - i));
         return {
           month: d.getMonth(),
@@ -124,7 +126,8 @@ export default function Dashboard() {
     const daysToGenerate = chartPeriod === '7d' ? 7 : 30;
     
     const labels = Array.from({ length: daysToGenerate }, (_, i) => {
-      const d = new Date(selectedDate + 'T12:00:00');
+      const [y, m_idx, d_val] = selectedDate.split('-').map(Number);
+      const d = new Date(y, m_idx - 1, d_val, 12, 0, 0);
       d.setDate(d.getDate() - (daysToGenerate - 1 - i));
       return d.toLocaleDateString('en-CA');
     });
@@ -144,7 +147,13 @@ export default function Dashboard() {
 
     setIsSaving(true);
     try {
-      const amount = parseFloat(manualAmount.replace(',', '.'));
+      let amount = parseFloat(manualAmount.replace(',', '.'));
+      if (isNaN(amount)) {
+        alert('Por favor, insira um valor válido.');
+        setIsSaving(false);
+        return;
+      }
+
       const machine = machines.find(m => m.id === manualMachine);
       
       let netTotal = amount;
@@ -153,9 +162,13 @@ export default function Dashboard() {
         netTotal = amount * (1 - fee / 100);
       }
 
+      const [year, month, day] = selectedDate.split('-').map(Number);
+      const now = new Date();
+      const saleDate = new Date(year, month - 1, day, now.getHours(), now.getMinutes(), now.getSeconds());
+
       const sale = {
         id: Math.random().toString(36).substr(2, 9),
-        date: new Date(selectedDate + 'T' + new Date().toLocaleTimeString('en-CA')).toISOString(),
+        date: saleDate.toISOString(),
         items: [{
           productId: 'manual',
           name: 'Lançamento Manual',
