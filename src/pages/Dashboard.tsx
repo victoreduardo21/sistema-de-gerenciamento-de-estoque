@@ -10,7 +10,10 @@ import {
   ChevronRight,
   TrendingDown,
   ArrowUpRight,
-  ArrowDownRight
+  ArrowDownRight,
+  Plus,
+  X,
+  CheckCircle2
 } from 'lucide-react';
 import { 
   LineChart, 
@@ -23,13 +26,27 @@ import {
   AreaChart,
   Area
 } from 'recharts';
+import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../lib/utils';
 import { Link } from 'react-router-dom';
 
 export default function Dashboard() {
-  const { sales, products, machines, loading } = useData();
+  const { sales, products, machines, addSale, loading } = useData();
   const [chartPeriod, setChartPeriod] = React.useState<'7d' | '30d' | '12m'>('7d');
   const [selectedDate, setSelectedDate] = React.useState(new Date().toLocaleDateString('en-CA'));
+  const [showManualModal, setShowManualModal] = React.useState(false);
+  
+  // Manual Entry Form State
+  const [manualAmount, setManualAmount] = React.useState('');
+  const [manualMethod, setManualMethod] = React.useState<'cash' | 'debit' | 'credit'>('cash');
+  const [manualMachine, setManualMachine] = React.useState('');
+  const [isSaving, setIsSaving] = React.useState(false);
+
+  React.useEffect(() => {
+    if (machines.length > 0 && !manualMachine) {
+      setManualMachine(machines[0].id);
+    }
+  }, [machines]);
 
   const stats = useMemo(() => {
     if (loading) return null;
@@ -121,6 +138,47 @@ export default function Dashboard() {
     });
   }, [sales, loading, chartPeriod, selectedDate]);
 
+  const handleManualSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!manualAmount || isSaving) return;
+
+    setIsSaving(true);
+    try {
+      const amount = parseFloat(manualAmount.replace(',', '.'));
+      const machine = machines.find(m => m.id === manualMachine);
+      
+      let netTotal = amount;
+      if (manualMethod !== 'cash' && machine) {
+        const fee = manualMethod === 'credit' ? machine.creditFee : machine.debitFee;
+        netTotal = amount * (1 - fee / 100);
+      }
+
+      const sale = {
+        id: Math.random().toString(36).substr(2, 9),
+        date: new Date(selectedDate + 'T' + new Date().toLocaleTimeString('en-CA')).toISOString(),
+        items: [{
+          productId: 'manual',
+          name: 'Lançamento Manual',
+          quantity: 1,
+          price: amount
+        }],
+        total: amount,
+        paymentMethod: manualMethod,
+        machineId: manualMethod !== 'cash' ? manualMachine : undefined,
+        netTotal
+      };
+
+      await addSale(sale as any);
+      setShowManualModal(false);
+      setManualAmount('');
+    } catch (error) {
+      console.error(error);
+      alert('Erro ao salvar lançamento manual.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   if (loading || !stats) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-pink-50">
@@ -141,6 +199,14 @@ export default function Dashboard() {
         </div>
         
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 w-full xl:w-auto">
+          <button
+            onClick={() => setShowManualModal(true)}
+            className="px-6 py-3 bg-white border-2 border-pink-500 text-pink-600 rounded-2xl font-black text-[10px] tracking-widest uppercase hover:bg-pink-500 hover:text-white transition-all shadow-md shadow-pink-100 flex items-center justify-center gap-2 group"
+          >
+            <Plus size={16} className="group-hover:rotate-90 transition-transform" />
+            Lançamento Manual
+          </button>
+
           {/* Period Selector in Header */}
           <div className="bg-white p-1 rounded-2xl border border-pink-100 shadow-sm flex shrink-0">
             {[
@@ -378,6 +444,118 @@ export default function Dashboard() {
           </Link>
         </div>
       </div>
+
+      {/* Manual Entry Modal */}
+      <AnimatePresence>
+        {showManualModal && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setShowManualModal(false)}
+              className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.9, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.9, y: 20 }}
+              className="bg-white w-full max-w-md rounded-[2.5rem] shadow-2xl relative z-10 overflow-hidden border border-pink-50"
+            >
+              <div className="p-8">
+                <div className="flex items-center justify-between mb-8">
+                  <div>
+                    <h2 className="text-2xl font-black text-gray-900 tracking-tight">Lançamento Rápido</h2>
+                    <p className="text-xs text-gray-400 font-bold uppercase tracking-widest mt-1">Registrar valor manualmente</p>
+                  </div>
+                  <button 
+                    onClick={() => setShowManualModal(false)}
+                    className="w-10 h-10 bg-gray-50 rounded-xl flex items-center justify-center text-gray-400 hover:bg-pink-50 hover:text-pink-500 transition-all"
+                  >
+                    <X size={20} />
+                  </button>
+                </div>
+
+                <form onSubmit={handleManualSubmit} className="space-y-6">
+                  <div className="space-y-2">
+                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Valor Total (Bruto)</label>
+                    <div className="relative">
+                      <span className="absolute left-6 top-1/2 -translate-y-1/2 font-black text-pink-500">R$</span>
+                      <input
+                        autoFocus
+                        type="text"
+                        value={manualAmount}
+                        onChange={(e) => setManualAmount(e.target.value.replace(/[^-0-9,.]/g, ''))}
+                        className="w-full bg-gray-50 border-2 border-transparent focus:border-pink-500 focus:bg-white rounded-2xl py-4 pl-14 pr-6 text-xl font-black outline-none transition-all"
+                        placeholder="0,00"
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Forma de Pagamento</label>
+                    <div className="grid grid-cols-3 gap-2">
+                      {[
+                        { id: 'cash', label: 'DINHEIRO', icon: Banknote },
+                        { id: 'debit', label: 'DÉBITO', icon: CreditCard },
+                        { id: 'credit', label: 'CRÉDITO', icon: CreditCard }
+                      ].map((method) => (
+                        <button
+                          key={method.id}
+                          type="button"
+                          onClick={() => setManualMethod(method.id as any)}
+                          className={cn(
+                            "flex flex-col items-center gap-2 p-4 rounded-2xl border-2 transition-all",
+                            manualMethod === method.id
+                              ? "border-pink-500 bg-pink-50 text-pink-600"
+                              : "border-gray-50 bg-gray-50 text-gray-400 hover:border-gray-100"
+                          )}
+                        >
+                          <method.icon size={20} />
+                          <span className="text-[9px] font-black tracking-widest">{method.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {manualMethod !== 'cash' && (
+                    <div className="space-y-2 animate-in slide-in-from-top-2 duration-300">
+                      <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Escolher Maquininha</label>
+                      <select
+                        value={manualMachine}
+                        onChange={(e) => setManualMachine(e.target.value)}
+                        className="w-full bg-gray-50 border-2 border-transparent focus:border-pink-500 focus:bg-white rounded-2xl py-4 px-6 text-sm font-bold outline-none transition-all appearance-none"
+                      >
+                        {machines.map(m => (
+                          <option key={m.id} value={m.id}>{m.name}</option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  <div className="pt-4">
+                    <button
+                      type="submit"
+                      disabled={!manualAmount || isSaving}
+                      className="w-full py-4 bg-pink-500 text-white rounded-2xl font-black text-sm uppercase tracking-widest shadow-lg shadow-pink-100 hover:bg-pink-600 disabled:opacity-50 disabled:grayscale transition-all flex items-center justify-center gap-2"
+                    >
+                      {isSaving ? (
+                        <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                      ) : (
+                        <>
+                          <CheckCircle2 size={20} />
+                          Confirmar Lançamento
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
