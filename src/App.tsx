@@ -10,7 +10,8 @@ import {
   X,
   Candy,
   LogOut,
-  LogIn
+  LogIn,
+  Wallet
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from './lib/utils';
@@ -19,6 +20,7 @@ import Inventory from './pages/Inventory';
 import POS from './pages/POS';
 import MachineConfig from './pages/MachineConfig';
 import SettingsPage from './pages/Settings';
+import Finance from './pages/Finance';
 import { auth, login, signOut } from './lib/firebase';
 import { onAuthStateChanged, User } from 'firebase/auth';
 
@@ -111,6 +113,7 @@ function Sidebar() {
   const navItems = [
     { name: 'Dashboard', path: '/', icon: LayoutDashboard },
     { name: 'PDV', path: '/pos', icon: ShoppingCart },
+    { name: 'Financeiro', path: '/finance', icon: Wallet },
     { name: 'Estoque', path: '/inventory', icon: Package },
     { name: 'Maquininha', path: '/machine', icon: CreditCard },
     { name: 'Configurações', path: '/settings', icon: Settings },
@@ -255,6 +258,7 @@ export default function App() {
           <Routes>
             <Route path="/" element={<Dashboard />} />
             <Route path="/pos" element={<POS />} />
+            <Route path="/finance" element={<Finance />} />
             <Route path="/inventory" element={<Inventory />} />
             <Route path="/machine" element={<MachineConfig />} />
             <Route path="/settings" element={<SettingsPage />} />

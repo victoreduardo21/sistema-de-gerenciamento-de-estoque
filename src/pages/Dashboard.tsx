@@ -31,7 +31,7 @@ import { cn } from '../lib/utils';
 import { Link } from 'react-router-dom';
 
 export default function Dashboard() {
-  const { sales, products, machines, addSale, loading } = useData();
+  const { sales, products, machines, expenses, addSale, loading } = useData();
   const [chartPeriod, setChartPeriod] = React.useState<'7d' | '30d' | '12m'>('7d');
   const [selectedDate, setSelectedDate] = React.useState(new Date().toLocaleDateString('en-CA'));
   const [showManualModal, setShowManualModal] = React.useState(false);
@@ -65,11 +65,24 @@ export default function Dashboard() {
       const sDate = new Date(s.date);
       return sDate.getMonth() === filterMonth && sDate.getFullYear() === filterYear;
     });
+
+    const selectedDayExpenses = expenses.filter(e => {
+      const eDate = new Date(e.date);
+      return eDate.toLocaleDateString('en-CA') === selectedDate;
+    });
+
+    const monthExpenses = expenses.filter(e => {
+      const eDate = new Date(e.date);
+      return eDate.getMonth() === filterMonth && eDate.getFullYear() === filterYear;
+    });
     
     const dayNetSales = selectedDaySales.reduce((acc, s) => acc + s.netTotal, 0);
     const monthNetSales = monthSales.reduce((acc, s) => acc + s.netTotal, 0);
+
+    const dayExpensesTotal = selectedDayExpenses.reduce((acc, e) => acc + e.amount, 0);
+    const monthExpensesTotal = monthExpenses.reduce((acc, e) => acc + e.amount, 0);
     
-    const calculateProfit = (salesList: typeof sales) => {
+    const calculateGrossProfit = (salesList: typeof sales) => {
       return salesList.reduce((acc, s) => {
         const costs = s.items.reduce((itemAcc, item) => {
           const prod = products.find(p => p.id === item.productId);
@@ -79,8 +92,11 @@ export default function Dashboard() {
       }, 0);
     };
 
-    const dayProfit = calculateProfit(selectedDaySales);
-    const monthProfit = calculateProfit(monthSales);
+    const dayGrossProfit = calculateGrossProfit(selectedDaySales);
+    const monthGrossProfit = calculateGrossProfit(monthSales);
+
+    const dayNetProfit = dayGrossProfit - dayExpensesTotal;
+    const monthNetProfit = monthGrossProfit - monthExpensesTotal;
 
     const lowStockCount = products.filter(p => p.stock <= p.minStock).length;
     const totalInventoryValue = products.reduce((acc, p) => acc + (p.stock * p.costPrice), 0);
@@ -88,13 +104,15 @@ export default function Dashboard() {
     return {
       dayNetSales,
       monthNetSales,
-      dayProfit,
-      monthProfit,
+      dayExpensesTotal,
+      monthExpensesTotal,
+      dayNetProfit,
+      monthNetProfit,
       daySalesCount: selectedDaySales.length,
       lowStockCount,
       totalInventoryValue
     };
-  }, [sales, products, loading, selectedDate]);
+  }, [sales, products, expenses, loading, selectedDate]);
 
   const salesData = useMemo(() => {
     if (loading) return [];
@@ -279,11 +297,14 @@ export default function Dashboard() {
             </div>
             <p className="text-[10px] font-black text-gray-400 uppercase tracking-[2px]">Vendas no Dia (Líquido)</p>
             <h3 className="text-3xl font-black text-gray-900 mt-1">R$ {stats.dayNetSales.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</h3>
-            <div className="mt-2 flex items-center gap-2">
-               <span className="px-2 py-0.5 bg-green-50 text-green-600 text-[10px] font-black rounded-full ring-1 ring-green-100">
+            <div className="mt-2 flex items-center justify-between">
+               <span className="px-2 py-0.5 bg-green-50 text-green-600 text-[10px] font-black rounded-full ring-1 ring-green-100 uppercase">
                  {stats.daySalesCount} PEDIDOS
                </span>
-               <span className="text-[10px] font-bold text-gray-400 italic">Lucro: R$ {stats.dayProfit.toFixed(2)}</span>
+               <span className={cn(
+                 "text-[10px] font-black uppercase tracking-wider",
+                 stats.dayNetProfit >= 0 ? "text-green-600" : "text-red-500"
+               )}>LUCRO REAL: R$ {stats.dayNetProfit.toFixed(2)}</span>
             </div>
           </div>
         </div>
@@ -297,9 +318,12 @@ export default function Dashboard() {
             </div>
             <p className="text-[10px] font-black text-gray-400 uppercase tracking-[2px]">Faturamento Período</p>
             <h3 className="text-3xl font-black text-gray-900 mt-1">R$ {stats.monthNetSales.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</h3>
-            <div className="mt-2 flex items-center gap-2 text-blue-600 font-black text-[10px]">
-              <ArrowUpRight size={14} />
-              <span>LUCRO NO MÊS: R$ {stats.monthProfit.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+            <div className={cn(
+              "mt-2 flex items-center gap-2 font-black text-[10px] uppercase tracking-widest",
+              stats.monthNetProfit >= 0 ? "text-blue-600" : "text-red-500"
+            )}>
+              {stats.monthNetProfit >= 0 ? <ArrowUpRight size={14} /> : <ArrowDownRight size={14} />}
+              <span>LUCRO LÍQUIDO: R$ {stats.monthNetProfit.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
             </div>
           </div>
         </div>

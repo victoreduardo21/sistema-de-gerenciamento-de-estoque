@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Product, MachineConfig, Sale } from '../types';
+import { Product, MachineConfig, Sale, Expense } from '../types';
 import { 
   collection, 
   onSnapshot, 
@@ -19,6 +19,7 @@ import { db, auth } from '../lib/firebase';
 const COLLECTION_PRODUCTS = 'products';
 const COLLECTION_MACHINES = 'machines';
 const COLLECTION_SALES = 'sales';
+const COLLECTION_EXPENSES = 'expenses';
 
 enum OperationType {
   CREATE = 'create',
@@ -69,6 +70,7 @@ export function useData() {
   const [products, setProducts] = useState<Product[]>([]);
   const [machines, setMachines] = useState<MachineConfig[]>([]);
   const [sales, setSales] = useState<Sale[]>([]);
+  const [expenses, setExpenses] = useState<Expense[]>([]);
   const [loading, setLoading] = useState(true);
 
   // Test connection
@@ -86,64 +88,113 @@ export function useData() {
   }, []);
 
   useEffect(() => {
+    let unsubProducts: () => void;
+    let unsubMachines: () => void;
+    let unsubSales: () => void;
+    let unsubExpenses: () => void;
+    let timer: NodeJS.Timeout;
+
     const unsubscribeAuth = auth.onAuthStateChanged((user) => {
+      // Cleanup previous listeners if any
+      if (unsubProducts) unsubProducts();
+      if (unsubMachines) unsubMachines();
+      if (unsubSales) unsubSales();
+      if (unsubExpenses) unsubExpenses();
+      if (timer) clearTimeout(timer);
+
       if (!user) {
         setProducts([]);
         setMachines([]);
         setSales([]);
+        setExpenses([]);
         setLoading(false);
         return;
       }
 
       setLoading(true);
+      
+      // Safety timeout to prevent infinite loading
+      timer = setTimeout(() => {
+        setLoading(false);
+      }, 8000);
+
       let productsLoaded = false;
       let machinesLoaded = false;
       let salesLoaded = false;
+      let expensesLoaded = false;
 
       const checkLoading = () => {
-        if (productsLoaded && machinesLoaded && salesLoaded) {
+        if (productsLoaded && machinesLoaded && salesLoaded && expensesLoaded) {
           setLoading(false);
+          if (timer) clearTimeout(timer);
         }
       };
 
-      const unsubProducts = onSnapshot(collection(db, COLLECTION_PRODUCTS), 
+      unsubProducts = onSnapshot(collection(db, COLLECTION_PRODUCTS), 
         (snapshot) => {
           const data = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id } as Product));
           setProducts(data);
           productsLoaded = true;
           checkLoading();
         },
-        (error) => console.warn('Products sync error:', error)
+        (error) => {
+          console.error('Products sync error:', error);
+          productsLoaded = true;
+          checkLoading();
+        }
       );
 
-      const unsubMachines = onSnapshot(collection(db, COLLECTION_MACHINES), 
+      unsubMachines = onSnapshot(collection(db, COLLECTION_MACHINES), 
         (snapshot) => {
           const data = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id } as MachineConfig));
           setMachines(data);
           machinesLoaded = true;
           checkLoading();
         },
-        (error) => console.warn('Machines sync error:', error)
+        (error) => {
+          console.error('Machines sync error:', error);
+          machinesLoaded = true;
+          checkLoading();
+        }
       );
 
-      const unsubSales = onSnapshot(query(collection(db, COLLECTION_SALES), orderBy('date', 'desc')), 
+      unsubSales = onSnapshot(query(collection(db, COLLECTION_SALES), orderBy('date', 'desc')), 
         (snapshot) => {
           const data = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id } as Sale));
           setSales(data);
           salesLoaded = true;
           checkLoading();
         },
-        (error) => console.warn('Sales sync error:', error)
+        (error) => {
+          console.error('Sales sync error:', error);
+          salesLoaded = true;
+          checkLoading();
+        }
       );
 
-      return () => {
-        unsubProducts();
-        unsubMachines();
-        unsubSales();
-      };
+      unsubExpenses = onSnapshot(query(collection(db, COLLECTION_EXPENSES), orderBy('date', 'desc')), 
+        (snapshot) => {
+          const data = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id } as Expense));
+          setExpenses(data);
+          expensesLoaded = true;
+          checkLoading();
+        },
+        (error) => {
+          console.error('Expenses sync error:', error);
+          expensesLoaded = true;
+          checkLoading();
+        }
+      );
     });
 
-    return () => unsubscribeAuth();
+    return () => {
+      unsubscribeAuth();
+      if (unsubProducts) unsubProducts();
+      if (unsubMachines) unsubMachines();
+      if (unsubSales) unsubSales();
+      if (unsubExpenses) unsubExpenses();
+      if (timer) clearTimeout(timer);
+    };
   }, []);
 
   const addSale = async (sale: Sale) => {
@@ -207,6 +258,22 @@ export function useData() {
     }
   };
 
+  const addExpense = async (expense: Expense) => {
+    try {
+      await setDoc(doc(db, COLLECTION_EXPENSES, expense.id), sanitizeData(expense));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, `${COLLECTION_EXPENSES}/${expense.id}`);
+    }
+  };
+
+  const deleteExpense = async (id: string) => {
+    try {
+      await deleteDoc(doc(db, COLLECTION_EXPENSES, id));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `${COLLECTION_EXPENSES}/${id}`);
+    }
+  };
+
   return {
     products, 
     updateProduct,
@@ -216,6 +283,9 @@ export function useData() {
     deleteMachine,
     sales, 
     addSale,
+    expenses,
+    addExpense,
+    deleteExpense,
     loading
   };
 }

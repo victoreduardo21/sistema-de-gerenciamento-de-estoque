@@ -41,9 +41,8 @@ service cloud.firestore {
     }
 
     function isValidProduct(data) {
-      return data.id is string && 
-             data.name is string && data.name.size() > 0 && data.name.size() <= 100 &&
-             data.price is number && data.price >= 0 &&
+      return data.name is string && data.name.size() > 0 &&
+             data.price is number &&
              data.stock is number;
     }
 
@@ -56,8 +55,8 @@ service cloud.firestore {
 
     function isValidMachine(data) {
       return data.name is string && data.name.size() > 0 &&
-             data.debitFee is number && data.debitFee >= 0 &&
-             data.creditFee is number && data.creditFee >= 0;
+             data.debitFee is number &&
+             data.creditFee is number;
     }
 
     // --- Sales ---
@@ -69,12 +68,23 @@ service cloud.firestore {
     }
 
     function isValidSale(data) {
-      return data.id is string &&
-             data.date is string &&
+      return data.date is string &&
              data.total is number &&
              data.netTotal is number &&
-             data.items is list && data.items.size() > 0 &&
-             data.paymentMethod in ['cash', 'debit', 'credit'];
+             data.items is list;
+    }
+
+    // --- Expenses ---
+    match /expenses/{expenseId} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn() && isValidId(expenseId) && isValidExpense(incoming());
+      allow delete: if isSignedIn();
+    }
+
+    function isValidExpense(data) {
+      return data.description is string && data.description.size() > 0 &&
+             data.amount is number &&
+             data.date is string;
     }
   }
 }

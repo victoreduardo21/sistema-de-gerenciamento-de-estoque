@@ -54,6 +54,19 @@
         "netTotal": { "type": "number" }
       },
       "required": ["id", "date", "items", "total", "paymentMethod", "netTotal"]
+    },
+    "Expense": {
+      "title": "Expense Record",
+      "description": "A manual expense record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "description": { "type": "string" },
+        "amount": { "type": "number" },
+        "date": { "type": "string", "format": "date-time" },
+        "category": { "type": "string" }
+      },
+      "required": ["id", "description", "amount", "date"]
     }
   },
   "firestore": {
@@ -68,6 +81,10 @@
     "sales": {
       "schema": "Sale",
       "description": "History of all sales."
+    },
+    "expenses": {
+      "schema": "Expense",
+      "description": "Manual expense entries."
     }
   }
 }
